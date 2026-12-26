@@ -141,7 +141,10 @@ In our simulations of the PQ-Orbit slot, with 55 ms of latency one way on averag
 window, within 1 MB per slot and 0.25 s. For the 500 Mbps nodes that receive no pushes,
 the time by which 99 % had the block or the payload was 0.26 to 0.50 s shorter on average
 with the measured window, with and without silent peers. For three of these four times the
-gain showed, but six seeds do not settle whether it is more than 0.25 s. A measured window
+gain showed, but six seeds do not settle whether it is more than 0.25 s. With many large
+votes, fewer votes arrived with the measured window: at the end of the slot, the 50/25
+Mbps nodes that receive pushes had 95.7 % of the votes in the aggregates, against 98.2 %
+with `800 ms`. The median 50/25 Mbps node received 2.9 MB less there. A measured window
 takes more work to implement:
 
 - A response time runs from the oldest open request to a peer for an ID to the first copy
