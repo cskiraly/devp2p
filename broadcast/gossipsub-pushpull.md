@@ -210,7 +210,9 @@ every peer answering, the difference was still 1.9 MB per slot in slots 9 to 12.
 by which 99 % of these nodes, and of the 500 Mbps nodes that receive no pushes, had the
 block and the payload were 0.28 to 0.72 s shorter on average with the measured window,
 with and without silent peers. For five of these eight times the gain showed. Six seeds do
-not settle for any of them whether it is more than 0.25 s.
+not settle for any of them whether it is more than 0.25 s. With many large votes the
+measured window cost traffic too: a 50/25 Mbps node received 15.6 MB per slot, against
+12.9 MB with 800 ms.
 
 **Which peer next.** When the router repeats a request, it follows the order of
 Gossipsub-Plus. Among the offers that this order leaves equal, it SHOULD prefer the peer
