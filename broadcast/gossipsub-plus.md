@@ -78,7 +78,8 @@ It drops the offers for its ID once validation has accepted, rejected or ignored
 message. If the router loses the copy before that, for example because its validation
 queue is full, it keeps the offers and SHOULD request the message again when no request
 window is running for it. A router that marks messages as seen before it validates them
-has to let the next copy in.
+has to let the next copy in. Peers to which the router has sent an `IDONTWANT` may refuse
+the request until that has expired.
 
 The rule assumes that the ID is derived from the content, as on Ethereum, so that every
 copy is the same message. With other IDs, a rejected copy says nothing about the next one,
@@ -141,7 +142,10 @@ In our simulations of the PQ-Orbit slot, with 55 ms of latency one way on averag
 window, within 1 MB per slot and 0.25 s. For the 500 Mbps nodes that receive no pushes,
 the time by which 99 % had the block or the payload was 0.26 to 0.50 s shorter on average
 with the measured window, with and without silent peers. For three of these four times the
-gain showed, but six seeds do not settle whether it is more than 0.25 s. A measured window
+gain showed, but six seeds do not settle whether it is more than 0.25 s. With many large
+votes, fewer votes arrived with the measured window: at the end of the slot, the 50/25
+Mbps nodes that receive pushes had 95.7 % of the votes in the aggregates, against 98.2 %
+with `800 ms`. The median 50/25 Mbps node received 2.9 MB less there. A measured window
 takes more work to implement:
 
 - A response time runs from the oldest open request to a peer for an ID to the first copy
@@ -153,7 +157,9 @@ takes more work to implement:
 
 The router we simulated uses the 0.8 quantile, a floor of 200 ms and a ceiling of 3 s. It
 keeps one `W` for each peer, and uses one over all its peers until a peer has given eight
-samples. Before the first sample from any peer it uses 200 ms.
+samples. Before the first sample from any peer it uses 200 ms. It keeps no list of
+response times: each slower one raises the estimate by 8 %, and each faster one lowers it
+by 2 %. So the estimate follows a change slowly.
 
 ## Pacing gossip
 
@@ -194,7 +200,7 @@ Gossipsub-Plus without the wait.
 | Parameter | Description | Starting value |
 |---|---|---|
 | `W` | Time before the router requests an ID again | a constant that fits the load, such as `800 ms` or `200 ms` (see above), or measured |
-| `OfferTTL` | Longest time an offer is kept | `30 seconds` |
+| `OfferTTL` | Longest time an offer is kept | `30 seconds` in our simulations; less where peers drop messages sooner. With six heartbeats of 700 ms, a peer keeps a message for 3.5 to 4.2 s |
 | `MaxOffersPerPeer` | Offers stored per peer | a few times the messages expected in `OfferTTL`, at least `256` |
 | `OwnGossipWait` | Most heartbeats at which a router leaves its own message out | `10`, with heartbeats of 700 ms |
 
@@ -203,7 +209,9 @@ Gossipsub-Plus without the wait.
 - **Withholding.** A peer that announces a message and does not deliver it delays the
   request by up to `W`. Several such peers, asked one after another, can delay the message
   past its deadline. Parking limits how often one peer can do this, but a peer that
-  answers just in time is never parked.
+  answers just in time is never parked. A peer that announces early is asked early. In
+  go-libp2p-pubsub, `P₇` does not count such a peer's failure if any other peer delivers
+  the message in time. The silent peers in our simulations did not try to be the first.
 - **False announcements.** Made-up IDs fill only the sender's own share of offers, but
   each can still cost the router a few requests. The number of peers bounds the offers for
   one ID. If a router sets a smaller bound per ID, colluding peers can fill it.
