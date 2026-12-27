@@ -14,8 +14,9 @@ The rules build on [Gossipsub-Plus](gossipsub-plus.md), which changes how a rout
 requests messages and when it sends gossip, and which leaves eager push unchanged. A
 single router can adopt Gossipsub-Plus. A network should switch on the rules of this
 specification for all its nodes together. They add no message, field or protocol ID: the
-announcement is gossipsub's `IHAVE` and the request is its `IWANT`. They need `IDONTWANT`,
-from [gossipsub
+announcement is gossipsub's `IHAVE` and the request is its `IWANT`. Only an [optional
+rule](#peers-that-ask-for-pushes) needs a message that gossipsub does not have yet. They
+need `IDONTWANT`, from [gossipsub
 v1.2](https://github.com/libp2p/specs/blob/master/pubsub/gossipsub/gossipsub-v1.2.md).
 
 ## Problem
@@ -121,6 +122,40 @@ fanout are handled as in gossipsub. So is a router's own message: the router pus
 its whole mesh, or to more peers if it uses flood publishing, because at first no other
 node has it. If it pushed to two peers and those copies were slow, the announcement would
 bring it requests for more copies, which share its uplink with the pushes.
+
+## Peers that ask for pushes
+
+A router MAY tell its mesh peers whether it wants pushes or only announcements, for
+example with the messages of the proposed [Choke
+extension](https://github.com/libp2p/specs/pull/681). In that proposal, a mesh peer gets
+pushes until it asks for announcements. Here, step 4 applies until the peer has said what
+it wants. A node with a fast connection has room for more copies, and has messages sooner
+if its peers push to it.
+
+Towards mesh peers that have said what they want, a router does the following in place of
+step 4:
+
+- It SHOULD push the message to each peer on the list that asked for pushes. If its uplink
+  is too slow for that, it SHOULD push to at most `max(0, R - holders)` peers in all,
+  those that it chooses in step 4 included.
+- It SHOULD NOT push to a peer that asked for announcements only, except where step 5
+  pushes because of the announcement limit.
+
+Step 4 still applies to the mesh peers that have not said what they want, and step 5
+announces the message to the rest of the list. A router still pushes its own messages to
+its whole mesh.
+
+We simulated this in the PQ-Orbit slot with push-pull for every message, on twelve seeds.
+The nodes with 500 Mbps and 10 Gbps asked for pushes, the others for announcements only.
+Routers with an uplink of 500 Mbps or more pushed to every peer that asked, and those with
+100 Mbps or less to at most two. 99 % of the 10 Gbps nodes that receive pushes had the
+block after 0.70 s in place of 1.83 s, and 99 % of such 50/25 Mbps nodes after 1.93 s in
+place of 2.37 s. A 50/25 Mbps node received 3.7 MB per slot in place of 4.8 MB, and a 10
+Gbps node 43.4 MB in place of 11.4 MB. When a 50/25 Mbps node proposed the block, 1.3 % of
+the votes were for an older block in place of 8.6 %. Every node knew from the start what
+its peers wanted. We have not simulated the messages that say so, or a mesh in which some
+peers have not said what they want. No router reached the announcement limit, which was
+512.
 
 ## The announcement limit
 
