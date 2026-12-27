@@ -129,8 +129,9 @@ A router MAY tell its mesh peers whether it wants pushes or only announcements, 
 example with the messages of the proposed [Choke
 extension](https://github.com/libp2p/specs/pull/681). In that proposal, a mesh peer gets
 pushes until it asks for announcements. Here, step 4 applies until the peer has said what
-it wants. A node with a fast connection has room for more copies, and has messages sooner
-if its peers push to it.
+it wants. So these rules need a message that asks for pushes. The proposal does not have
+one: there, an `Unchoke` has no effect on a peer that is not choked. A node with a fast
+connection has room for more copies, and has messages sooner if its peers push to it.
 
 Towards mesh peers that have said what they want, a router does the following in place of
 step 4:
@@ -143,7 +144,8 @@ step 4:
 
 Step 4 still applies to the mesh peers that have not said what they want, and step 5
 announces the message to the rest of the list. A router still pushes its own messages to
-its whole mesh.
+its whole mesh. A node that takes only announcements depends on its requests, so the risks
+named under [Withholding](#security-considerations) matter most to it.
 
 We simulated this in the PQ-Orbit slot with push-pull for every message, on twelve seeds.
 The nodes with 500 Mbps and 10 Gbps asked for pushes, the others for announcements only.
@@ -163,7 +165,8 @@ A gossipsub router ignores further `IHAVE`s from a peer that has sent it too man
 its last heartbeat. The limit is `MaxIHaveMessages`, by default 10. Implementations count
 differently. go-libp2p-pubsub, for example, counts every RPC with a control message,
 `IDONTWANT`s included. A mesh peer that ignores the `IHAVE` does not learn that this
-router has the message.
+router has the message, and the gossip at the heartbeat does not tell it either, because
+it goes only to peers outside the mesh.
 
 - **Receiving.** A router MUST count each RPC that contains an `IHAVE` once, whatever the
   number of its topics and IDs, and MUST NOT count other RPCs towards this limit. The
@@ -212,10 +215,12 @@ block and the payload were 0.28 to 0.72 s shorter on average with the measured w
 with and without silent peers. For five of these eight times the gain showed. Six seeds do
 not settle for any of them whether it is more than 0.25 s. With many large votes the
 measured window cost traffic too: a 50/25 Mbps node received 15.6 MB per slot, against
-12.9 MB with 800 ms.
+12.9 MB with 800 ms. At today's sizes the window that Gossipsub-Plus gives is `200 ms`. We
+ran push-pull there only with `800 ms` and with a measured window, so `200 ms` is
+untested.
 
 **Which peer next.** When the router repeats a request, it follows the order of
-Gossipsub-Plus. Among the offers that this order leaves equal, it SHOULD prefer the peer
+Gossipsub-Plus. Among the offers that this order leaves equal, it MAY prefer the peer
 whose answer it expects soonest. It learns this from its own earlier requests: how long
 the peer's answers took, for small and for large messages, and how much the peer still has
 to send to it. If none of the requests sent together to a peer is answered within `W`, the
@@ -275,12 +280,21 @@ SHOULD choose `R = 4`.
   have. With `R = 2`, two such mesh peers stop a router's pushes under step 4. The other
   mesh peers that need the message still get the push of step 3, or the announcement or
   push of step 5. A node that depends on an announcement that is ignored, or on an answer
-  that never comes, can miss its deadline or not get the message at all.
+  that never comes, can miss its deadline or not get the message at all. An honest
+  `IDONTWANT` can mislead too: a node may send it before validation, and then drop or hold
+  back the message.
 - **Scores.** The score parameter `P₃` of [gossipsub
   v1.1](https://github.com/libp2p/specs/blob/master/pubsub/gossipsub/gossipsub-v1.1.md#peer-scoring)
   expects a number of deliveries from each mesh peer. With these rules mesh peers push
   less. Before a network enables them, it SHOULD check that `P₃` still fits. No run has
   scored peers.
+- **Who published a message.** The publisher stands out already in gossipsub. In
+  [simulations with go-libp2p-pubsub and a message of 1
+  MiB](https://notes.ethereum.org/@cskiraly/segmented-source-privacy), a single mesh peer
+  could tell who had published it. These rules do not hide the publisher either, and they
+  add one more sign: a router pushes its own messages to its whole mesh, but pushes those
+  that it forwards to a few mesh peers and announces them to the others. We have not
+  measured how much that adds, for large messages or for votes.
 
 ## Simulation results
 
@@ -347,9 +361,9 @@ table's.
 - **`IDONTWANT`s for small messages meet a limit.** In the runs with push-pull for every
   message at today's sizes, the nodes sent an `IDONTWANT` for messages from 100 bytes on.
   go-libp2p-pubsub reads at most ten IDs in one RPC, and up to 12 % of the IDs came after
-  the tenth, so they were lost. A router that has more IDs for a peer can split them over
-  several RPCs, but a peer also limits those, to 1,000 in a heartbeat. We tested neither a
-  split nor other limits.
+  the tenth, so they were lost. In the PQ-Orbit slot it was up to 8 %. A router that has
+  more IDs for a peer can split them over several RPCs, but a peer also limits those, to
+  1,000 in a heartbeat. We tested neither a split nor other limits.
 - **When a node with a thin uplink proposes, push-pull costs votes in the PQ-Orbit slot.**
   We ran this on twelve seeds, with a 50/25 Mbps node that proposes the block. A voter
   without the block at 3 s votes for an older one. Of the slot's 256 votes, the 50/25 Mbps
