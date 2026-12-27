@@ -12,11 +12,13 @@ messages that it publishes itself to its whole mesh.
 
 The rules build on [Gossipsub-Plus](gossipsub-plus.md), which changes how a router
 requests messages and when it sends gossip, and which leaves eager push unchanged. A
-single router can adopt Gossipsub-Plus. A network should switch on the rules of this
-specification for all its nodes together. They add no message, field or protocol ID: the
-announcement is gossipsub's `IHAVE` and the request is its `IWANT`. Only an [optional
-rule](#peers-that-ask-for-pushes) needs a message that gossipsub does not have yet. They
-need `IDONTWANT`, from [gossipsub
+single router can adopt Gossipsub-Plus. The rules of this specification apply only towards
+peers that take announcements in place of pushes. A network can switch them on for all its
+nodes together. Or its routers [say that they take
+announcements](#routers-that-say-that-they-take-announcements), and each of them can start
+to forward by these rules at any time. The announcement is gossipsub's `IHAVE` and the
+request is its `IWANT`. Only a router that says what it takes needs a new field, in the
+first message that gossipsub v1.3 sends. The rules need `IDONTWANT`, from [gossipsub
 v1.2](https://github.com/libp2p/specs/blob/master/pubsub/gossipsub/gossipsub-v1.2.md).
 
 ## Problem
@@ -34,10 +36,10 @@ request can make delivery slower.
 
 So a network SHOULD choose the topics for which it switches push-pull on, and a minimum
 message size if that is useful. The choice depends on the traffic, the links and the
-deadlines. The network MUST make sure that nodes send `IDONTWANT` for the messages it
-chooses, because otherwise a router does not learn which peers have them. A minimum size
-applies to the length of the message's `data` field. Routers forward all other messages as
-gossipsub does.
+deadlines. The network MUST make sure that the nodes that follow these rules send
+`IDONTWANT` for the messages it chooses, because otherwise a router does not learn which
+peers have them. A minimum size applies to the length of the message's `data` field.
+Routers forward all other messages as gossipsub does.
 
 What our [simulations](#simulation-results) showed for three loads, always with `W` = 800
 ms:
@@ -75,12 +77,13 @@ ms:
 
 ## Which peers
 
-Gossipsub has no way to tell whether a peer follows these rules. A peer that does not may
-ignore the announcement, or request the message from each peer that announces it and
-receive several copies. So a router SHOULD use push-pull only towards mesh peers that it
-expects to follow the rules. It pushes to all other mesh peers as gossipsub does,
-including those that speak only gossipsub v1.1. A network can create this expectation by
-switching the rules on for all its nodes together, for example at a fork.
+A peer may ignore an announcement, or request the message from each peer that announces it
+and receive several copies. So a router SHOULD use push-pull only towards mesh peers that
+it expects to take announcements: they follow the request rules of Gossipsub-Plus and
+[read enough announcements](#the-announcement-limit). It pushes to all other mesh peers as
+gossipsub does, including those that speak only gossipsub v1.1. A network can create this
+expectation by switching the rules on for all its nodes together, for example at a fork.
+Or its [routers say it](#routers-that-say-that-they-take-announcements).
 
 ## Forwarding
 
@@ -104,9 +107,11 @@ peers in its mesh for the message's topic at that moment.
    may ignore the `IHAVE` because of its [announcement limit](#the-announcement-limit),
    the router SHOULD push the message to that peer instead.
 
-`R` limits only the pushes of step 4. Those of steps 3 and 5 come on top of it. If the
-router accepts an `IDONTWANT` from a chosen peer before it queues that peer's copy, it
-skips the peer and does not choose another one.
+`R` limits only the pushes of step 4. Those of step 5 always come on top of it. Those of
+step 3 do too, except where [routers say that they take
+announcements](#routers-that-say-that-they-take-announcements). If the router accepts an
+`IDONTWANT` from a chosen peer before it queues that peer's copy, it skips the peer and
+does not choose another one.
 
 A router does this once for each message. A second copy does not start it again, and
 neither does a peer that joins the mesh later.
@@ -123,41 +128,104 @@ its whole mesh, or to more peers if it uses flood publishing, because at first n
 node has it. If it pushed to two peers and those copies were slow, the announcement would
 bring it requests for more copies, which share its uplink with the pushes.
 
-## Peers that ask for pushes
+## Routers that say that they take announcements
 
-A router MAY tell its mesh peers whether it wants pushes or only announcements, for
-example with the messages of the proposed [Choke
-extension](https://github.com/libp2p/specs/pull/681). In that proposal, a mesh peer gets
-pushes until it asks for announcements. Here, step 4 applies until the peer has said what
-it wants. So these rules need a message that asks for pushes. The proposal does not have
-one: there, an `Unchoke` has no effect on a peer that is not choked. A node with a fast
-connection has room for more copies, and has messages sooner if its peers push to it.
+A router MAY say, in the `Extensions` control message of [gossipsub
+v1.3](https://github.com/libp2p/specs/blob/master/pubsub/gossipsub/gossipsub-v1.3.md),
+that it takes announcements in place of pushes. This needs one new field in that message.
+The field and its number remain to be specified in libp2p/specs.
 
-Towards mesh peers that have said what they want, a router does the following in place of
-step 4:
+**What it promises.** A router that says so tells its peers how it receives, on all
+topics:
 
-- It SHOULD push the message to each peer on the list that asked for pushes. If its uplink
-  is too slow for that, it SHOULD push to at most `max(0, R - holders)` peers in all,
-  those that it chooses in step 4 included.
-- It SHOULD NOT push to a peer that asked for announcements only, except where step 5
-  pushes because of the announcement limit.
+- It MUST process an immediate `IHAVE` from a mesh peer as it processes gossip.
+- It MUST follow the request rules of Gossipsub-Plus for all messages.
+- Its `MaxIHaveMessages` MUST be at least 512, and it MUST count as described under
+  [Receiving](#the-announcement-limit). A sender assumes 512 unless it knows a higher
+  limit. The other limits on IDs and requests still apply.
 
-Step 4 still applies to the mesh peers that have not said what they want, and step 5
-announces the message to the rest of the list. A router still pushes its own messages to
-its whole mesh. A node that takes only announcements depends on its requests, so the risks
-named under [Withholding](#security-considerations) matter most to it.
+It says nothing about how the router forwards. A router can say it and still push every
+message to its whole mesh.
 
-We simulated this in the PQ-Orbit slot with push-pull for every message, on twelve seeds.
-The nodes with 500 Mbps and 10 Gbps asked for pushes, the others for announcements only.
-Routers with an uplink of 500 Mbps or more pushed to every peer that asked, and those with
-100 Mbps or less to at most two. 99 % of the 10 Gbps nodes that receive pushes had the
-block after 0.70 s in place of 1.83 s, and 99 % of such 50/25 Mbps nodes after 1.93 s in
-place of 2.37 s. A 50/25 Mbps node received 3.7 MB per slot in place of 4.8 MB, and a 10
-Gbps node 43.4 MB in place of 11.4 MB. When a 50/25 Mbps node proposed the block, 1.3 % of
-the votes were for an older block in place of 8.6 %. Every node knew from the start what
-its peers wanted. We have not simulated the messages that say so, or a mesh in which some
-peers have not said what they want. No router reached the announcement limit, which was
-512.
+What a peer has said holds as long as the gossipsub stream on which it said it. A peer
+whose first message has not arrived yet, or does not have the field, counts as one that
+has not said it.
+
+**Forwarding.** If a network has not switched push-pull on for all its nodes together, a
+router that uses it MUST change two steps. It does so even if it does not say itself that
+it takes announcements, and if none of its peers does:
+
+- In step 3 it pushes the message to every peer on the list that has not said that it
+  takes announcements.
+- In step 4 it chooses `max(0, R - holders - pushes of step 3)` of the other peers, or all
+  of them if there are fewer.
+
+The rest stays as it is: step 5 with its pushes because of the announcement limit, the
+rule on a later `IDONTWANT`, and the router's own messages, which it pushes to its whole
+mesh.
+
+**Who says it.** What a router says is about its own connection. A router MAY say it when
+saving traffic matters more to it than the time that a request takes. In our simulations
+of the PQ-Orbit slot, the 50/25 Mbps nodes saved both traffic and time by it. The nodes
+with 500 Mbps and more did not say it, and had the messages sooner than when they did. The
+nodes in between saved traffic and lost time. A router that takes announcements depends on
+its requests, so the risks named under [Withholding](#security-considerations) matter most
+to it.
+
+The proposed [Choke extension](https://github.com/libp2p/specs/pull/681) also lets a node
+ask a mesh peer for announcements, separately for each topic. It does not fix the request
+rules and the announcement limit that a sender has to know, so using it here would need an
+agreement on those.
+
+**What we simulated.** In the PQ-Orbit slot with push-pull for every message and `W` = 800
+ms, 10, 50, 90 or 100 % of the routers forwarded by these rules, and the others followed
+Gossipsub-Plus alone. All routers with less than 500 Mbps said that they take
+announcements, and the faster ones did not. Each figure is the mean of twelve networks,
+over the nodes that receive pushes.
+
+| Routers that forward by these rules | 0 % | 10 % | 50 % | 90 % | 100 % |
+|---|---|---|---|---|---|
+| Received by the median 50/25 Mbps node per slot | 25.0 MB | 22.8 MB | 13.2 MB | 5.5 MB | 3.8 MB |
+| 99 % of the 50/25 Mbps nodes have the block after | 2.74 s | 2.58 s | 1.91 s | 1.99 s | 2.11 s |
+| 99 % of the 50/25 Mbps nodes have the payload after | 3.60 s | 3.34 s | 2.26 s | 2.24 s | 2.46 s |
+| 99 % of the 100/50 Mbps nodes have the block after | 1.17 s | 1.04 s | 1.11 s | 1.79 s | 1.87 s |
+| 99 % of the 100/50 Mbps nodes have the payload after | 1.36 s | 1.35 s | 1.47 s | 2.08 s | 2.36 s |
+| 99 % of the 200/100 Mbps nodes have the block after | 0.79 s | 0.79 s | 1.00 s | 1.60 s | 1.76 s |
+| 99 % of the 200/100 Mbps nodes have the payload after | 1.00 s | 1.03 s | 1.38 s | 1.92 s | 2.29 s |
+| 99 % of the 10 Gbps nodes have the block after | 0.67 s | 0.68 s | 0.65 s | 0.63 s | 0.66 s |
+| 99 % of the 10 Gbps nodes have the payload after | 0.88 s | 0.91 s | 0.97 s | 0.88 s | 1.02 s |
+
+- The 50/25 Mbps nodes gained with either way of forwarding. At 50 %, those that followed
+  Gossipsub-Plus alone received 13.2 MB, and those that forwarded by these rules 13.3 MB.
+- The nodes in between received less, and later. At 90 %, the median 200/100 Mbps node
+  received 11 MB less than with Gossipsub-Plus, and the median 100/50 Mbps node 14 MB
+  less.
+- For the nodes with 500 Mbps and more, the mean delay of block and payload together
+  changed by 0.01 s at most up to 90 %. At 50 %, 99 % of them had the payload 0.08 to 0.09
+  s later. At 100 % it was 0.13 s for the 500 Mbps nodes (−0.16 to 0.42 s) and 0.14 s for
+  the 10 Gbps nodes (−0.14 to 0.42 s). Twelve networks do not settle whether that is
+  within 0.25 s.
+- When a 50/25 Mbps node proposed the block, the 50/25 Mbps nodes had 98.1 to 98.4 % of
+  the votes for it by 5 s at 50, 90 and 100 %. With Gossipsub-Plus alone it was 95.6 %, or
+  98.4 % without one network in which a slot started slowly. Twelve networks do not settle
+  whether these routers cost a home proposer more than 1 point. At 100 %, 99 % of the 10
+  Gbps nodes had that block 0.07 s later than with Gossipsub-Plus (−0.27 to 0.41 s), and
+  0.21 s later without that network (0.02 to 0.39 s).
+- With one node in ten silent, the 50/25 Mbps nodes had at least 99.9 % of the votes by 5
+  s, and 99 % of the nodes with 500 Mbps and more had block and payload at most 0.06 s
+  later than with Gossipsub-Plus. The nodes in between lost more than above: at 90 %, 99 %
+  of the 200/100 Mbps nodes had the block 1.25 s later and the payload 1.38 s later. For
+  the 100/50 Mbps nodes it was 1.04 and 1.06 s.
+
+Two other ways did worse. In the first, only the routers that forward by these rules said
+that they take announcements, and the pushes of step 3 came on top of `R`. The 50/25 Mbps
+nodes with Gossipsub-Plus alone then saved nothing, and at 90 % the nodes with 500 Mbps
+and more had the messages 0.16 to 0.30 s later on average. In the second, all routers said
+it, and these nodes had the messages 0.36 to 0.37 s later.
+
+The routers said it when they connected, before the first slot. We have not simulated
+networks where only some of the slower routers with Gossipsub-Plus can say it, or a router
+that says it and does not keep to it.
 
 ## The announcement limit
 
@@ -215,9 +283,12 @@ block and the payload were 0.28 to 0.72 s shorter on average with the measured w
 with and without silent peers. For five of these eight times the gain showed. Six seeds do
 not settle for any of them whether it is more than 0.25 s. With many large votes the
 measured window cost traffic too: a 50/25 Mbps node received 15.6 MB per slot, against
-12.9 MB with 800 ms. At today's sizes the window that Gossipsub-Plus gives is `200 ms`. We
-ran push-pull there only with `800 ms` and with a measured window, so `200 ms` is
-untested.
+12.9 MB with 800 ms. At today's sizes the window that Gossipsub-Plus gives is `200 ms`,
+and it was the better one for push-pull too. With one node in ten silent, 99 % of the 500
+Mbps nodes that receive no pushes had the block 0.63 s later with `800 ms` than with `200
+ms`, and the payload 0.67 s later. Of all nodes that receive pushes, 99 % had them 0.59
+and 0.78 s later, in the slowest slot. With `200 ms` a 50/25 Mbps node received 0.3 MB
+more per slot, for example 6.9 in place of 6.6 MB when every peer answered.
 
 **Which peer next.** When the router repeats a request, it follows the order of
 Gossipsub-Plus. Among the offers that this order leaves equal, it MAY prefer the peer
@@ -360,10 +431,10 @@ table's.
   was 0.19 s.
 - **`IDONTWANT`s for small messages meet a limit.** In the runs with push-pull for every
   message at today's sizes, the nodes sent an `IDONTWANT` for messages from 100 bytes on.
-  go-libp2p-pubsub reads at most ten IDs in one RPC, and up to 12 % of the IDs came after
-  the tenth, so they were lost. In the PQ-Orbit slot it was up to 8 %. A router that has
-  more IDs for a peer can split them over several RPCs, but a peer also limits those, to
-  1,000 in a heartbeat. We tested neither a split nor other limits.
+  go-libp2p-pubsub reads at most ten IDs in one RPC, and at most about 12 % of the IDs
+  came after the tenth, so they were lost. In the PQ-Orbit slot it was at most 8 %. A
+  router that has more IDs for a peer can split them over several RPCs, but a peer also
+  limits those, to 1,000 in a heartbeat. We tested neither a split nor other limits.
 - **When a node with a thin uplink proposes, push-pull costs votes in the PQ-Orbit slot.**
   We ran this on twelve seeds, with a 50/25 Mbps node that proposes the block. A voter
   without the block at 3 s votes for an older one. Of the slot's 256 votes, the 50/25 Mbps
