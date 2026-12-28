@@ -290,6 +290,22 @@ ms`, and the payload 0.67 s later. Of all nodes that receive pushes, 99 % had th
 and 0.78 s later, in the slowest slot. With `200 ms` a 50/25 Mbps node received 0.3 MB
 more per slot, for example 6.9 in place of 6.6 MB when every peer answered.
 
+**Messages larger than 1 MiB.** Gossipsub-Plus asks for a constant that fits the largest
+messages, and calls the longer window the safer one if a router cannot tell its load.
+With push-pull, the longer window did worse in our simulations. We ran the PQ-Orbit slot
+with push-pull for every message, a mean round trip of 110 ms, a 10 Gbps proposer and
+every peer answering, on three seeds, and counted the last three of four slots. A
+payload of 4.05 MB reached 97 to 100 of the 100 nodes with 50/25 Mbps within 5 s of its
+release with `800 ms`, and 79 to 95 of them with `3.2 s`. A payload of 2.03 MB reached
+all of them in time with both windows, but 99 % of them had it after 3.60 s with `800
+ms`, against 4.01 s with `1.6 s`. Nearly every request was answered, but some answers
+were slow, and with the longer window a node waited longer before it asked another peer.
+A longer window also gives a peer that withholds the message more time: with `3.2 s`,
+two such peers asked one after the other can use up the 5 s. The shorter window cost
+traffic: a 50/25 Mbps node received 13.8 MB per slot, against 8.8 MB, with 4.05 MB, and
+6.5 MB, against 5.4 MB, with 2.03 MB. On this load a router SHOULD keep `800 ms` for
+payloads of 2 and 4 MB too.
+
 **Which peer next.** When the router repeats a request, it follows the order of
 Gossipsub-Plus. Among the offers that this order leaves equal, it MAY prefer the peer
 whose answer it expects soonest. It learns this from its own earlier requests: how long
