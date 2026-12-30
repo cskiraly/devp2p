@@ -261,6 +261,15 @@ of the three slots.
 
 - **The gain is largest where plain gossipsub fills the home downlinks.** Where they have
   room, the rules mostly save traffic.
+- **The saving in traffic holds with other queues and with routers that forward later. The
+  gain in time depends on both.** In these runs connections share each link equally, and
+  routers forward blocks and payloads at once. We changed one or both on three seeds of
+  the PQ-Orbit slot. The median 50/25 Mbps node then received 66 to 74 % less than with
+  plain gossipsub, against 67 % here. With one queue per link, 58 % of these nodes had the
+  block by 3 s with plain gossipsub, in place of 9 %, and all had it with Gossipsub-Plus.
+  With one queue and a long wait before routers forward (0.9 s on average, a high
+  estimate), only 57 % had it with either. That time includes the receiving router's own
+  wait.
 - **The cost falls on well-connected nodes that receive no pushes.** They ask one peer at
   a time and wait longer than a node that asks every peer at once.
 - **A router can follow these rules alone.** We ran networks where one node in ten
