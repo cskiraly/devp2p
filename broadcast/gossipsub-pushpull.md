@@ -48,18 +48,20 @@ ms:
   With a 10 Gbps node as the proposer and push-pull for every message, every kind of node
   received less than with Gossipsub-Plus: the 50/25 Mbps nodes a fifth, and the 500 Mbps
   nodes less than a third. The 50/25 Mbps nodes also had the block and the payload sooner,
-  but all faster nodes had them later. 99 % of the 500 Mbps nodes had the block after 2.04
-  s in place of 0.70 s. So a network that accepts this delay SHOULD switch push-pull on
-  for every message. With push-pull for the block and the payload only, more traffic
-  remained, and the time by which 99 % of the nodes had the block was longer for every
-  kind of node. When a 50/25 Mbps node proposed the block, push-pull for every message
-  cost votes. Of the slot's 256 votes, the 50/25 Mbps nodes had 93.7 % for that block by 5
-  s, and 98.6 % with Gossipsub-Plus. Almost all the others were for an older block,
-  because more voters did not have the new one at 3 s. 99 % of the 10 Gbps nodes, which
-  cast most of the votes, had it after 3.26 s in place of 2.10 s. With plain gossipsub,
-  the 50/25 Mbps nodes had 1.1 % of the votes for that block by 5 s, on other seeds: 41 %
-  of the votes were for that block, but most of them came later, because plain gossipsub
-  fills the downlinks of these nodes.
+  and all faster nodes had them later. With [other queues or later
+  forwarding](#simulation-results), the 50/25 Mbps nodes no longer had the block sooner on
+  average, and with long waits not the payload either. 99 % of the 500 Mbps nodes had the
+  block after 2.04 s in place of 0.70 s. So a network that accepts this delay SHOULD
+  switch push-pull on for every message. With push-pull for the block and the payload
+  only, more traffic remained, and the time by which 99 % of the nodes had the block was
+  longer for every kind of node. When a 50/25 Mbps node proposed the block, push-pull for
+  every message cost votes. Of the slot's 256 votes, the 50/25 Mbps nodes had 93.7 % for
+  that block by 5 s, and 98.6 % with Gossipsub-Plus. Almost all the others were for an
+  older block, because more voters did not have the new one at 3 s. 99 % of the 10 Gbps
+  nodes, which cast most of the votes, had it after 3.26 s in place of 2.10 s. With plain
+  gossipsub, the 50/25 Mbps nodes had 1.1 % of the votes for that block by 5 s, on other
+  seeds: 41 % of the votes were for that block, but most of them came later, because plain
+  gossipsub fills the downlinks of these nodes.
 - **Many large votes,** a slot after the Gloas fork with post-quantum signatures.
   Push-pull for the block and the payload saved traffic, and 90 % of the 50/25 Mbps nodes
   had the payload sooner. For 99 % of them, six seeds do not settle it. With push-pull for
@@ -431,6 +433,15 @@ table's.
   slot's start, and all had the payload by 6 s. When one node in ten never answers, 99 %
   of the 50/25 Mbps nodes have the payload 0.48 s sooner (0.27 to 0.69 s), and for the
   block no difference shows.
+- **The saving in traffic holds with other queues and with routers that forward later, but
+  on average the block then comes no sooner.** In these runs connections share each link
+  equally, and routers forward blocks and payloads at once. We changed one or both on
+  three seeds of the same slot. With push-pull for every message, the median 50/25 Mbps
+  node then received 71 to 80 % less than with Gossipsub-Plus, against 81 % here. With one
+  queue per link and a wait of 0.1 s on average before routers forward, the block came
+  0.17 s later on average. The payload came 0.7 to 0.8 s sooner with one queue and no wait
+  or this short one. With a wait of 0.9 s on average, a high estimate, no gain showed for
+  either message. The times with waits include the receiving router's own.
 - **Push-pull for the block and the payload alone saves traffic there, and no gain in time
   shows when every peer answers.** The node receives 14.5 MB less. The block's time is
   0.51 s longer (0.18 to 0.85 s). For the payload, six seeds do not settle the difference.
